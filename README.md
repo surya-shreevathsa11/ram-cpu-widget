@@ -11,7 +11,7 @@ This project is intentionally minimal:
 
 ## Features
 
-- live RAM usage percentage
+- live RAM usage percentage and amount in use
 - live CPU usage percentage
 - optional CPU temperature readout (when thermal zones expose CPU data)
 - optional zram usage summary

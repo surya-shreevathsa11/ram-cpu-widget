@@ -153,7 +153,7 @@ class RamWidget:
         y = self.root.winfo_y() + event.y - self.drag_y
         self.root.geometry(f"+{x}+{y}")
 
-    def _draw_panel(self, y0, y1, title, value_text, color):
+    def _draw_panel(self, y0, y1, title, value_text, color, extra_text=None, extra_color=None):
         self.canvas.create_rectangle(
             10,
             y0,
@@ -171,7 +171,7 @@ class RamWidget:
             font=("Sans", 9, "bold"),
             text=title,
         )
-        self.canvas.create_text(
+        value_id = self.canvas.create_text(
             self.width - 18,
             y0 + 12,
             anchor="e",
@@ -182,6 +182,15 @@ class RamWidget:
 
         graph_top = y0 + 22
         graph_bottom = y1 - 6
+        if extra_text:
+            self.canvas.create_text(
+                self.canvas.bbox(value_id)[0] - 8,
+                y0 + 12,
+                anchor="e",
+                fill=extra_color,
+                font=("Sans", 9, "bold"),
+                text=extra_text,
+            )
         for pct in (33, 66):
             y = graph_bottom - int((pct / 100.0) * (graph_bottom - graph_top))
             self.canvas.create_line(14, y, self.width - 14, y, fill="#2a2a2a")
@@ -274,8 +283,12 @@ class RamWidget:
             text=f"{ztxt}  |  {ttxt}  |  {self.interval_ms}ms",
         )
 
-        ram_rect = self._draw_panel(14, 48, "RAM", f"{ram_pct:5.1f}%", "#77e67d")
-        self._draw_spark_series(self.ram_points, ram_rect, "#77e67d")
+        meminfo = read_meminfo()
+        used_gib = kb_to_gib(meminfo.get("MemTotal", 0) - meminfo.get("MemAvailable", 0))
+        ram_rect = self._draw_panel(
+            14, 48, "RAM", f"{ram_pct:.1f}%", "#77e67d", f"{used_gib:.1f} GB", "#ffd866"
+        )
+        self._draw_spark_series(self.ram_points, ram_rect, "#ffd866")
 
         cpu_rect = self._draw_panel(50, self.height - 8, "CPU", f"{cpu_pct:5.1f}%", "#83cfff")
         self._draw_spark_series(self.cpu_points, cpu_rect, "#83cfff")
