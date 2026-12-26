@@ -161,7 +161,7 @@ class ProcessSampler:
 # --- Settings ----------------------------------------------------------------
 
 LAYOUTS = {"graphs": "Graphs", "rings": "Rings", "strip": "Strip"}
-LEVELS = {"top": "Always on top", "desktop": "On the desktop, behind windows"}
+LEVELS = {"top": "Always on top", "desktop": "On the desktop, windows can cover it"}
 SCALES = {1.0: "Normal", 1.25: "Large", 1.5: "Extra large"}
 OPACITIES = {1.0: "Solid", 0.85: "Slightly see-through", 0.65: "See-through"}
 INTERVALS = {500: "Every 0.5 seconds", 1000: "Every second", 2000: "Every 2 seconds", 5000: "Every 5 seconds"}
@@ -485,9 +485,9 @@ class Widget:
         self._save_soon()
 
     def _apply_level(self):
-        on_top = self.config["level"] == "top"
-        self.window.set_keep_above(on_top)
-        self.window.set_keep_below(not on_top)
+        # Don't use set_keep_below() for "desktop": on Ubuntu's Wayland session that
+        # puts the widget under the desktop icons window, where the mouse can't reach it.
+        self.window.set_keep_above(self.config["level"] == "top")
 
     def minimise(self):
         if self.hover_timer:

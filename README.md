@@ -15,14 +15,14 @@ This project is intentionally minimal:
 - readings change colour when they get high, with a choice of warning colours
 - hover to see the apps using the most CPU and memory
 - zram usage, shown only when at least 1% is in use
-- stays on top, or on the desktop behind your windows
+- stays on top, or on the desktop where other windows can cover it
 - can be minimised to the dock, dragged anywhere, and remembers its position and settings
 
 ## Using it
 
 - **Drag** anywhere on the widget to move it.
 - **Hover** to open the top apps list and the Graphs / Rings / Strip switcher.
-- **On desktop** / **Keep on top** in the hover panel choose whether it sits behind or above other windows.
+- **On desktop** / **Keep on top** in the hover panel choose whether other windows can cover it. On desktop, a window covers it once you click that window.
 - **Minimise** in the hover panel hides it; click its icon in the dock to bring it back.
 - **Right-click** for the same options plus size, background opacity, refresh rate, warning colours and Quit.
 
