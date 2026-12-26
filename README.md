@@ -15,13 +15,16 @@ This project is intentionally minimal:
 - readings change colour when they get high, with a choice of warning colours
 - hover to see the apps using the most CPU and memory
 - zram usage, shown only when at least 1% is in use
-- always on top, draggable, and remembers its position and settings
+- stays on top, or on the desktop behind your windows
+- can be minimised to the dock, dragged anywhere, and remembers its position and settings
 
 ## Using it
 
 - **Drag** anywhere on the widget to move it.
 - **Hover** to open the top apps list and the Graphs / Rings / Strip switcher.
-- **Right-click** for layout, size, background opacity, refresh rate, warning colours and Quit.
+- **On desktop** / **Keep on top** in the hover panel choose whether it sits behind or above other windows.
+- **Minimise** in the hover panel hides it; click its icon in the dock to bring it back.
+- **Right-click** for the same options plus size, background opacity, refresh rate, warning colours and Quit.
 
 Warnings start at 70% CPU, 75% RAM and 80°C, and step up at 90% or 90°C. CPU uses the average of the last four readings, so brief spikes don't trigger it.
 

@@ -161,6 +161,7 @@ class ProcessSampler:
 # --- Settings ----------------------------------------------------------------
 
 LAYOUTS = {"graphs": "Graphs", "rings": "Rings", "strip": "Strip"}
+LEVELS = {"top": "Always on top", "desktop": "On the desktop, behind windows"}
 SCALES = {1.0: "Normal", 1.25: "Large", 1.5: "Extra large"}
 OPACITIES = {1.0: "Solid", 0.85: "Slightly see-through", 0.65: "See-through"}
 INTERVALS = {500: "Every 0.5 seconds", 1000: "Every second", 2000: "Every 2 seconds", 5000: "Every 5 seconds"}
@@ -175,6 +176,7 @@ THRESHOLDS = {"cpu": (70, 90), "ram": (75, 90), "temp": (80, 90)}
 
 DEFAULTS = {
     "layout": "graphs",
+    "level": "top",
     "scale": 1.0,
     "opacity": 1.0,
     "interval_ms": 1000,
@@ -200,7 +202,7 @@ def load_config():
     if not isinstance(stored, dict):
         return dict(DEFAULTS)
 
-    choices = {"layout": LAYOUTS, "scale": SCALES, "opacity": OPACITIES, "warning": WARNINGS}
+    choices = {"layout": LAYOUTS, "level": LEVELS, "scale": SCALES, "opacity": OPACITIES, "warning": WARNINGS}
     config = dict(DEFAULTS)
     for key in DEFAULTS:
         value = stored.get(key)
@@ -294,7 +296,7 @@ class Widget:
         self.hover_timer = 0
         self.save_timer = 0
         self.tick_timer = 0
-        self.buttons = []  # (x, y, w, h, layout) of the on-widget switcher
+        self.buttons = []  # (x, y, w, h, (action, value)) in the hover panel
         self.hot_button = None
 
         font_name = Gtk.Settings.get_default().get_property("gtk-font-name") or "Sans"
@@ -303,7 +305,8 @@ class Widget:
         self.window = Gtk.Window(title="RAM CPU Widget")
         self.window.set_decorated(False)
         self.window.set_resizable(False)
-        self.window.set_keep_above(True)
+        self.window.set_icon_name("utilities-system-monitor")
+        self._apply_level()
         self.window.set_skip_taskbar_hint(True)
         self.window.set_skip_pager_hint(True)
         self.window.set_accept_focus(False)
@@ -328,6 +331,7 @@ class Widget:
         self.window.connect("enter-notify-event", self._on_enter)
         self.window.connect("leave-notify-event", self._on_leave)
         self.window.connect("configure-event", self._on_configure)
+        self.window.connect("window-state-event", self._on_window_state)
         self.window.connect("destroy", lambda *_: Gtk.main_quit())
 
         self.menu = None
@@ -403,7 +407,7 @@ class Widget:
         return math.ceil(width), 36
 
     def _panel_height(self):
-        return 206 + (26 if self._zram_in_panel() else 0)
+        return 236 + (26 if self._zram_in_panel() else 0)
 
     def _zram_in_panel(self):
         return self.config["layout"] != "graphs" and self._zram_in_use()
@@ -473,10 +477,31 @@ class Widget:
             home = self._home()
             self._resize()
             self._place(*self._on_screen(*home))
+        elif key == "level":
+            self._apply_level()
         elif key == "interval_ms":
             self._start_ticking()
         self.area.queue_draw()
         self._save_soon()
+
+    def _apply_level(self):
+        on_top = self.config["level"] == "top"
+        self.window.set_keep_above(on_top)
+        self.window.set_keep_below(not on_top)
+
+    def minimise(self):
+        if self.hover_timer:
+            GLib.source_remove(self.hover_timer)
+        self._set_expanded(False)
+        # The dock only lists the widget, so it can be reopened, while minimised.
+        self.window.set_skip_taskbar_hint(False)
+        self.window.iconify()
+
+    def _on_window_state(self, _window, event):
+        if event.changed_mask & Gdk.WindowState.ICONIFIED:
+            minimised = bool(event.new_window_state & Gdk.WindowState.ICONIFIED)
+            self.window.set_skip_taskbar_hint(not minimised)
+        return False
 
     def _save_soon(self):
         if self.save_timer:
@@ -506,6 +531,8 @@ class Widget:
 
         add_choices(menu, "layout", LAYOUTS)
         menu.append(Gtk.SeparatorMenuItem())
+        add_choices(menu, "level", LEVELS)
+        menu.append(Gtk.SeparatorMenuItem())
         for title, key, options in (
             ("Size", "scale", SCALES),
             ("Background", "opacity", OPACITIES),
@@ -520,6 +547,9 @@ class Widget:
             item.set_submenu(submenu)
             menu.append(item)
         menu.append(Gtk.SeparatorMenuItem())
+        minimise_item = Gtk.MenuItem(label="Minimise")
+        minimise_item.connect("activate", lambda *_: self.minimise())
+        menu.append(minimise_item)
         quit_item = Gtk.MenuItem(label="Quit")
         quit_item.connect("activate", lambda *_: self.quit())
         menu.append(quit_item)
@@ -553,9 +583,9 @@ class Widget:
     def _button_at(self, event):
         scale = self.config["scale"]
         px, py = event.x / scale, event.y / scale
-        for x, y, w, h, layout in self.buttons:
+        for x, y, w, h, action in self.buttons:
             if x <= px <= x + w and y <= py <= y + h:
-                return layout
+                return action
         return None
 
     def _on_motion(self, _window, event):
@@ -573,9 +603,11 @@ class Widget:
             self.menu = self._build_menu()
             self.menu.popup_at_pointer(event)
         elif event.button == Gdk.BUTTON_PRIMARY:
-            layout = self._button_at(event)
-            if layout:
-                self.set_option("layout", layout)
+            action = self._button_at(event)
+            if action and action[0] == "minimise":
+                self.minimise()
+            elif action:
+                self.set_option(*action)
             else:
                 self.window.begin_move_drag(
                     event.button, int(event.x_root), int(event.y_root), event.time
@@ -752,7 +784,7 @@ class Widget:
             self._text(cr, x, 23, self._temp_text(), color=self._color("temp", MUTED), align="right")
 
     def _draw_panel(self, cr, top, width):
-        """Hover panel: top apps, then the layout switcher."""
+        """Hover panel: top apps, layout switcher and window buttons."""
         right = width - PAD
         cr.set_source_rgb(*rgb(DIVIDER))
         cr.rectangle(PAD, top, right - PAD, 1)
@@ -781,17 +813,30 @@ class Widget:
                 self._text(cr, PAD, line, name, color=TEXT, max_width=right - PAD - 64)
             y += 78
 
+        layout, level = self.config["layout"], self.config["level"]
+        self._button_row(
+            cr, y, width, [(label, ("layout", key), key == layout) for key, label in LAYOUTS.items()]
+        )
+        switch = ("On desktop", "desktop") if level == "top" else ("Keep on top", "top")
+        self._button_row(
+            cr,
+            y + 30,
+            width,
+            [(switch[0], ("level", switch[1]), False), ("Minimise", ("minimise", None), False)],
+        )
+
+    def _button_row(self, cr, baseline, width, items):
         gap = 4
-        button_width = (right - PAD - 2 * gap) / 3
-        for i, (key, label) in enumerate(LAYOUTS.items()):
+        button_width = (width - 2 * PAD - (len(items) - 1) * gap) / len(items)
+        for i, (label, action, selected) in enumerate(items):
             x = PAD + i * (button_width + gap)
-            selected = key == self.config["layout"]
-            if selected or key == self.hot_button:
+            if selected or action == self.hot_button:
                 cr.set_source_rgb(*rgb(DIVIDER if selected else TRACK))
-                rounded_rect(cr, x, y - 14, button_width, 26, 7)
+                rounded_rect(cr, x, baseline - 14, button_width, 26, 7)
                 cr.fill()
-            self._text(cr, x + button_width / 2, y + 3, label, 12, TEXT if selected else MUTED, align="center")
-            self.buttons.append((x, y - 14, button_width, 26, key))
+            color = TEXT if selected else MUTED
+            self._text(cr, x + button_width / 2, baseline + 3, label, 12, color, align="center")
+            self.buttons.append((x, baseline - 14, button_width, 26, action))
 
     def run(self):
         Gtk.main()
@@ -836,6 +881,7 @@ def main():
 
     load_gtk()
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    GLib.set_prgname("ram-cpu-widget")
     Widget(overrides, history=max(args.history, 30)).run()
 
 
